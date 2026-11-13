@@ -207,10 +207,11 @@ A public repository with model architecture code is planned once cleanup is comp
 
 Want to give Saranga a spin on your Android device?
 
-**How to get access:**
-1. **Join the Google Group**: [saranga-testers Google Group](https://groups.google.com/g/saranga-testers)
-2. **Follow the Pinned Post**: Once you join, check the top pinned post in the group for the exact links to opt-in as a tester and download the app directly from the Play Store.
+Saranga is now available on Google Play! You can install the app directly from the Play Store:
 
-*(Apologies for the extra steps — the Play Store release process now mandates a 14-day minimum closed Beta.)*
+👉 **[Download Saranga on Google Play](https://play.google.com/store/apps/details?id=com.saranga.raga)**
+
+Feedback, bug reports, and suggestions are always welcome — feel free to share your thoughts in the [saranga-testers Google Group](https://groups.google.com/g/saranga-testers) or reach out directly!
+
 
 ---
