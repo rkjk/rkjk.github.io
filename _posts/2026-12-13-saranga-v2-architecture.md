@@ -13,7 +13,7 @@ categories: ml ai audio carnatic
 
 ---
 
-## 1. Why Rewrite Saranga?
+## 1. Introduction
 
 Saranga 1.0 showed that a hierarchical Transformer over pitch tokens could identify Carnatic ragas offline on a phone. Real-world use, however, exposed four clear bottlenecks:
 
@@ -21,8 +21,6 @@ Saranga 1.0 showed that a hierarchical Transformer over pitch tokens could ident
 2. **Brittle pitch tracking (`pYIN`).** Classical pitch trackers degrade quickly under loud percussion, dense violin accompaniment, or distant microphones.
 3. **No explicit tonic (*shruti*) awareness.** Saranga 1.0 relied only on pitch-shift augmentation for tonic invariance, leaving the model prone to modal-shift errors whenever the underlying `Sa` was ambiguous.
 4. **Forced single-label output.** V1 had no clean way to withhold predictions during silence/applause or surface close sibling candidates.
-
-**Saranga 2.0** replaces the entire inference stack while remaining 100% offline on-device.
 
 ---
 
