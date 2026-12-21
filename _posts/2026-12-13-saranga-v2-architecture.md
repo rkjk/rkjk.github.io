@@ -5,7 +5,9 @@ date: 2026-12-13 00:00:00 +0530
 categories: ml ai audio carnatic
 ---
 
-*This post covers the architecture and engineering updates behind [Saranga 2.0](#try-it-now) — an offline Android app for real-time Carnatic raga and shruti identification. For background on the original design, see the [Saranga 1.0 architecture post]({% post_url 2026-09-19-saranga-architecture %}).*
+*This post covers the architecture and engineering updates behind [Saranga 2.0 / 2.1](#try-it-now) — an offline Android app for real-time Carnatic raga and shruti identification. For background on the original design, see the [Saranga 1.0 architecture post]({% post_url 2026-09-19-saranga-architecture %}).*
+
+> **Update (Dec 21, 2026 — Saranga 2.1):** Saranga 2.1 is now rolling out with our **Gen-2 pre-trained Transformer (`Saranga 2.5`)**, jumping from **67.2% → 80.8% Top-1** on strictly untouched concerts (**73.6% within 20 seconds**, **60.0% within 10 seconds**, and **+34.9 pts on closely related sibling ragas**). Jump to [Section 5: Saranga 2.1 — Gen-2 Pre-Training](#saranga-21) for what changed.
 
 <p align="center">
   <img src="/assets/images/saranga_logo.png" alt="Saranga Logo" width="140" />
@@ -75,44 +77,62 @@ The raga classifier itself (`~31 MB` FP16 ONNX, covering 244 ragas plus a non-mu
 - **Concert Mode vs. Discovery Mode:** Training with balanced class weighting prevents rare ragas from collapsing, while inference decouples the class prior — **Concert Mode** (default) applies a gentle concert-frequency prior, and **Discovery Mode** removes the prior so rare ragas compete equally.
 - **Smaller, faster real-time streaming:** The full 3-model stack cuts the model footprint by **~77%** and runs **~25–30× faster** on CPU, allowing continuous real-time inference with minimal battery footprint. Beyond the active attention window, a rolling belief state continues refining confidence over long performances while still adapting when the raga changes.
 
-### Saranga 2.0 vs. Saranga 1.0
+### Benchmarks: Saranga 1.0 → 2.0.1 → 2.1
 
-Evaluated on strictly untouched concert recordings (125 tracks across 11 unseen artists from CompMusic Saraga 1.5, zero training overlap):
+Evaluated on strictly untouched concert recordings (125 tracks across 11 unseen lead artists from CompMusic Saraga 1.5, zero training overlap; `2.0.1` and `2.1` run head-to-head on CPU FP16 ONNX with the identical `FCPE-Carnatic` + `TonicNet-120` pipeline in Concert Mode):
 
-| Metric | Saranga 1.0 | Saranga 2.0 |
-| :--- | ---: | ---: |
-| **Top-1 Accuracy (244 ragas)** | 33.6% | **64.8%** |
-| **Top-3 Accuracy (244 ragas)** | 48.0% | **84.0%** |
-| **Time to Competitive Prediction** | 60–90+ s | **~20 s** |
-| **Model Bundle Size** | 247.7 MB | **~57 MB** |
-| **CPU Latency (1 thread / hop)** | ~2,500+ ms | **~100 ms** |
+| Metric (125 Unseen Concerts, 244 Ragas) | Saranga 1.0 | Saranga 2.0.1 | **Saranga 2.1** |
+| :--- | ---: | ---: | ---: |
+| **Top-1 Accuracy (10s)** | — | 38.4% | **60.0%** *(+21.6)* |
+| **Top-1 Accuracy (20s)** | — | 51.2% | **73.6%** *(+22.4)* |
+| **Top-1 Accuracy (50s)** | — | 66.4% | **80.0%** *(+13.6)* |
+| **Top-1 Accuracy (90s)** | 33.6% | 67.2% | **80.8%** *(+13.6)* |
+| **Top-3 Accuracy (90s)** | 48.0% | 82.4% | **87.2%** *(+4.8)* |
+| **Macro-F1 (90s)** | — | 67.6% | **81.6%** *(+14.0)* |
+| **Sibling Raga Accuracy (90s)** | — | 48.0% | **82.8%** *(+34.9)* |
+| **Time to Competitive Prediction** | 60–90+ s | ~20 s | **~10 s** |
+| **Model Bundle Size (3 ONNX models)** | 247.7 MB | ~57 MB | **~68 MB** |
+| **CPU Latency (all 3 models / 1.5s hop)** | ~2,500+ ms | ~90 ms | **~100 ms** |
 
-Notably, Saranga 2.0 reaches **52.0% Top-1 / 69.6% Top-3 within 20 seconds** of live audio — already ahead of Saranga 1.0's full 90-second pipeline.
+In **Discovery Mode** (removing the concert prior so all 244 ragas compete equally), Saranga 2.1 reaches **77.6% Top-1 / 85.6% Top-3 / 79.4% Macro-F1** at 90s (up from 65.6% / 80.0% / 65.3% in 2.0.1) with **0.0% false non-music triggers**, and **69.6% Top-1 within 20 seconds**.
 
 ---
 
-## 5. UI/UX Improvements
+<a id="saranga-21"></a>
+## 5. Saranga 2.1: Gen-2 Pre-Training
+
+Training from scratch on track-level raga IDs alone is information-starved: ~20,000 track labels give very little supervision across ~900 million pitch frames. **Saranga 2.1** upgrades the raga Transformer to a `4L+6G` (`42 MB` FP16 ONNX) Gen-2 model via four changes:
+
+- **Masked-phrase self-supervised pre-training:** Before seeing raga labels, the local encoder is pre-trained across ~2,480 hours of Carnatic pitch contours by masking short `400–800 ms` spans and predicting the missing *svaras* and *gamaka* trajectories (43.6% within ±25c vs. 26.7% for linear interpolation).
+- **Order-preserving phrase pooling & kinematics:** Replaces single mean/std window pooling with 4 ordered sub-slots per 3s window plus pitch curvature and local *kampita* swing, preserving *vakra* note order and driving the **+34.9 pt** jump on sibling ragas (*Bhairavi / Mukhari*, *Arabhi / Devagandhari*, *Bilahari / Mohanam*).
+- **Training-only *Lakshana* heads (zero runtime cost):** Auxiliary heads jointly supervise parent Melakarta, *Arohana/Avarohana* pitch sets, *bhashanga* foreign notes (*anya-svaras*), and register during training, then are stripped at ONNX export.
+- **2× streaming context (`96s`) & `TonicNet-120` training:** Expands active causal memory from `32` to `64` windows (~96s) and trains directly on cached `TonicNet-120` tonic posteriors to match on-device inference.
+
+---
+
+## 6. UI/UX Improvements
 
 - **Live Top-3 shortlist & stability gating:** Displays the top three candidates as audio accumulates, while keeping the main prediction hidden until sufficient musical consensus and tonic certainty are reached.
 - **Session-end summary:** Aggregates confident windows into a ranked raga breakdown and modal concert shruti when a session ends — useful for *Ragamalikas* and RTPs. Very short or inconclusive sessions are discarded cleanly.
-- **Dark mode & minimal permissions:** High-contrast dark theme designed for dimly lit auditoriums, bundled offline fonts, screen wake-lock during capture, and microphone-only permissions with zero network calls.
+- **Dark mode & minimal permissions:** High-contrast dark theme designed for dimly lit auditoriums, bundled offline fonts, screen wake-lock during capture, visible app version info in the sidebar and About screen, and microphone-only permissions with zero network calls.
 
 ---
 
-## 6. Improvements in Future Versions
+## 7. Improvements in Future Versions
 
-There is still plenty of room to improve:
+There is still plenty of room to push further:
 
-- **Broader data & phrase-contrast training:** Expanding data coverage and adding phrase-contrast training for sharper recognition on closely related and rare ragas.
-- **Explainability and agentic capabilities:** Moving beyond label + probability toward an interactive Carnatic assistant that can explain *why* a raga was chosen — highlighting the *svaras*, resting notes, and characteristic phrases heard — and answer follow-up questions about the performance.
-- **iOS support:** Eliminating the heavy source-separation memory overhead makes an iOS port practical.
+- **Full 72-Melakarta zero-shot coverage:** Extending beyond the 244 concert ragas with a lightweight symbolic *lakshana* layer to recognize all 72 Melakartas — including rare *vivadi* scales like *Kosalam* and *Tanarupi* — without needing large training corpora per rare scale.
+- **Automatic Raga-Shift / *Ragamalika* detection:** Combining a periodic short-horizon (12–15s) probe with *svara*-grammar violation checks so long sessions can hold a 96-second memory during a single kriti while seamlessly switching when a *Ragamalika* or new song begins without pressing Reset.
+- **Explainability and agentic capabilities:** Moving beyond label + probability toward an interactive Carnatic assistant grounded in acoustic evidence and *lakshana* rules that can explain *why* a raga was chosen — highlighting the *svaras*, resting notes, and characteristic phrases heard — and answer follow-up questions about the performance.
+- **iOS & Web support:** Eliminating the heavy source-separation memory overhead makes both an offline Web PWA and an iOS port practical.
 
 ---
 
 <a id="try-it-now"></a>
-## 7. Try It Now!
+## 8. Try It Now!
 
-Saranga 2.0 is available on Android via Google Play — free, ad-free, and completely offline:
+Saranga 2.1 is available on Android via Google Play — free, ad-free, and completely offline:
 
 👉 **[Download Saranga on Google Play](https://play.google.com/store/apps/details?id=com.saranga.raga)**
 
